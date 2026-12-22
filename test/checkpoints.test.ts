@@ -4,6 +4,18 @@ import { forkSprite, snapshotOperation } from "../transport.ts";
 
 const grant = { name: "demo", id: "example", token: "test", expires: Date.now() + 60000 };
 
+test("a fork UUID must match the lookup even without volume or origin metadata", async (t) => {
+	const child = { name: "copy", id: "child" };
+	let sprite: { name: string; id?: string } = child;
+	t.mock.method(globalThis, "fetch", async (url: string) =>
+		url.endsWith("/fork") ? Response.json({ type: "fork", sprite_name: "copy", sprite }) : Response.json(child),
+	);
+	assert.equal(await forkSprite(grant, "v1", "copy", "read"), child.id);
+	for (sprite of [{ name: "copy", id: "other" }, { name: "copy" }, { name: "wrong", id: child.id }]) {
+		await assert.rejects(forkSprite(grant, "v1", "copy", "read"), /identity/);
+	}
+});
+
 test("fork uses the chosen checkpoint and requires a distinct, confirmed child", async (t) => {
 	const stream = JSON.stringify({
 		type: "fork",

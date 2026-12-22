@@ -13,6 +13,7 @@
 		"@earendil-works/pi-roam": "1.10.0"
 	},
 	"scripts": {
-		"test:live": "node --test --test-timeout=60000 test/*.test.ts"
+		"test": "node --experimental-test-module-mocks --test --test-timeout=10000 test/checkpoints.test.ts test/create.test.ts test/relay.test.ts",
+		"test:live": "node --experimental-test-module-mocks --test --test-timeout=60000 test/*.test.ts"
 	}
 }

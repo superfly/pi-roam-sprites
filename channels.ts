@@ -3,7 +3,6 @@ import {
 	allow,
 	constant,
 	deny,
-	BACKGROUND_CONTEXT,
 	type FacetHost,
 	type PiRoamPrincipal,
 	type Self,
@@ -26,30 +25,30 @@ export function serveChannels(
 		Channel,
 		({ machine, nonce }, _principal, _admission, self) => {
 			const get = lookup(self);
-			const output = new PassThrough({ highWaterMark: 16 * 1024 * 1024 });
+			const output = new PassThrough({ highWaterMark: 256 * 1024 });
 			const reader = output.iterator();
-			const controller = new AbortController();
 			const link = self.open(
-				async () =>
-					openGuest(
-						await get(machine, BACKGROUND_CONTEXT),
+				async (ctx) => {
+					ctx.abortSignal?.throwIfAborted();
+					return openGuest(
+						await get(machine, ctx),
 						nonce,
 						{
-							data(bytes) {
-								if (!output.write(bytes)) controller.abort();
+							data(bytes, socket) {
+								if (!output.write(bytes) && !socket.isPaused) {
+									socket.pause();
+									output.once("drain", () => socket.resume());
+								}
 							},
 							log() {},
 							end() {
 								output.end();
 							},
 						},
-						controller.signal,
-					),
-				async (opened) => {
-					output.end();
-					controller.abort();
-					await opened.close();
+						ctx.abortSignal,
+					);
 				},
+				(opened) => opened.close(),
 			);
 			return {
 				read: async () => {

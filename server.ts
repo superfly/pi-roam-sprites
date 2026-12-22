@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import {
 	BACKGROUND_CONTEXT,
+	withAbortSignal,
 	contribute,
 	defineFacet,
 	method,
@@ -307,7 +308,7 @@ export function connector(get: ReturnType<typeof lookup>): MachineConnector {
 		async connect(machine, context) {
 			const connection = new Connection({
 				transport: async (nonce, events, signal) =>
-					openGuest(await get(machine, BACKGROUND_CONTEXT), nonce, events, signal),
+					openGuest(await get(machine, withAbortSignal(signal, BACKGROUND_CONTEXT)), nonce, events, signal),
 			});
 			try {
 				const info = await connection.info(context.abortSignal);
@@ -328,11 +329,11 @@ export function connector(get: ReturnType<typeof lookup>): MachineConnector {
 					},
 					close() {
 						http.close();
-						connection.close();
+						return connection.close();
 					},
 				};
 			} catch (error) {
-				connection.close();
+				await connection.close();
 				throw error;
 			}
 		},

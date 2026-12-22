@@ -117,22 +117,23 @@ export async function forkSprite(grant: Grant, id: string, name: string, readTok
 		lines.some((line) => line.type === "error" || line.error) ||
 		event?.type !== "fork" ||
 		(event.sprite_name ?? event.sprite?.name) !== name ||
-		(event.sprite?.name && event.sprite.name !== name) ||
-		typeof event.rootfs_volume_id !== "string" ||
-		!event.rootfs_volume_id
+		(event.sprite?.name != null && event.sprite.name !== name)
 	)
 		throw new Error("Fork identity not confirmed");
-	// The fork stream names the new volume but can omit the Sprite UUID.
+	// Some deployments omit the UUID. Only correlate those forks by volume AND provenance.
 	const child = await api(`/sprites/${encodeURIComponent(name)}`, readToken);
+	const volume = event.rootfs_volume_id;
+	const origin = child.fork_origin;
+	const sameVolume = typeof volume === "string" && volume.length > 0 && child.rootfs_volume_id === volume;
+	const sameOrigin = origin?.checkpoint_id === id && origin.source_compute_ref?.split("/").at(-1) === grant.name;
 	if (
 		child.name !== name ||
-		child.rootfs_volume_id !== event.rootfs_volume_id ||
-		child.fork_origin?.checkpoint_id !== id ||
-		child.fork_origin?.source_compute_ref?.split("/").at(-1) !== grant.name ||
 		typeof child.id !== "string" ||
 		!child.id ||
 		child.id === grant.id ||
-		(event.sprite?.id && event.sprite.id !== child.id)
+		(volume != null && child.rootfs_volume_id != null && !sameVolume) ||
+		(origin != null && !sameOrigin) ||
+		(event.sprite?.id != null ? event.sprite.id !== child.id : !sameVolume || !sameOrigin)
 	)
 		throw new Error("Fork identity not confirmed");
 	return child.id as string;
@@ -194,11 +195,12 @@ let bundled: Awaited<ReturnType<typeof daemon>> | undefined;
 export async function openGuest(
 	grant: Grant,
 	nonce: string,
-	events: TransportEvents,
-	signal: AbortSignal,
+	events: Omit<TransportEvents, "data"> & { data(bytes: Uint8Array, socket: WebSocket): void },
+	signal?: AbortSignal,
 ): Promise<Transport> {
+	signal?.throwIfAborted();
 	const { bytes, hash } = (bundled ??= await daemon());
-	signal.throwIfAborted();
+	signal?.throwIfAborted();
 	if (grant.expires <= Date.now()) throw new Error("Sprite access expired");
 	const url = new URL(`wss://api.sprites.dev/v1/sprites/${encodeURIComponent(grant.name)}/exec?stdin=true`);
 	for (const arg of ["sh", "-ec", install, "pi-env", hash, String(bytes.length), nonce])
@@ -211,22 +213,39 @@ export async function openGuest(
 	});
 	const stop = () => ws.terminate();
 	const ready = Promise.withResolvers<void>();
+	const closed = Promise.withResolvers<void>();
 	let phase: "starting" | "uploading" | "running" = "starting";
+	let closing = false;
+	let deadline: ReturnType<typeof setTimeout> | undefined;
+	// Connection.close aborts its signal before it calls the transport's close method.
+	function close() {
+		if (closing) return closed.promise;
+		closing = true;
+		if (phase === "running" && ws.readyState === WebSocket.OPEN) {
+			deadline = setTimeout(stop, 2000);
+			ws.resume();
+			ws.send(Buffer.from([4]));
+		} else stop();
+		return closed.promise;
+	}
 	const startup = setTimeout(stop, 60000);
-	signal.addEventListener("abort", stop, { once: true });
+	signal?.addEventListener("abort", close, { once: true });
 	const expiry = setTimeout(stop, grant.expires - Date.now());
 	ws.on("close", () => {
+		closing = true;
+		clearTimeout(deadline);
 		clearTimeout(startup);
 		ready.reject(new Error("Could not start pi-env on the Sprite"));
 		clearTimeout(expiry);
-		signal.removeEventListener("abort", stop);
+		signal?.removeEventListener("abort", close);
+		closed.resolve();
 		events.end("Sprite disconnected");
 	});
 	ws.on("message", (frame: Buffer, binary: boolean) => {
 		if (!binary) return;
-		if (frame[0] === 3) return stop();
-		if (frame[0] !== 1 || frame.length < 2) return;
-		if (phase === "running") return events.data(frame.subarray(1));
+		if (frame[0] === 3) return ws.close();
+		if (closing || frame[0] !== 1 || frame.length < 2) return;
+		if (phase === "running") return events.data(frame.subarray(1), ws);
 		if (phase === "starting" && frame[1] === 78) {
 			phase = "uploading";
 			return write(bytes);
@@ -235,21 +254,16 @@ export async function openGuest(
 		phase = "running";
 		clearTimeout(startup);
 		ready.resolve();
-		if (frame.length > 2) events.data(frame.subarray(2));
+		if (frame.length > 2) events.data(frame.subarray(2), ws);
 	});
 	ws.on("error", () => ready.reject(new Error("Sprite exec refused or unreachable")));
 	await ready.promise;
 	function write(data: Uint8Array) {
+		if (closing) return;
 		for (let at = 0; at < data.length; at += 262144) {
 			if (ws.readyState !== WebSocket.OPEN || ws.bufferedAmount > 32 * 1024 * 1024) return stop();
 			ws.send(Buffer.concat([Buffer.from([0]), data.subarray(at, at + 262144)]));
 		}
 	}
-	return {
-		write,
-		close() {
-			if (ws.readyState === WebSocket.OPEN) ws.send(Buffer.from([4]));
-			ws.close();
-		},
-	};
+	return { write, close };
 }

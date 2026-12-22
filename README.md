@@ -6,7 +6,7 @@ For example, save a checkpoint before a dependency upgrade. Fork it to try a dif
 
 ![Roam lists the original Sprite and its fork as separate machines, alongside the checkpoint controls.](docs/fork.png)
 
-**Alpha · [Changelog](CHANGELOG.md) · [MIT license](LICENSE)**
+**Alpha · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [MIT license](LICENSE)**
 
 This plugin uses Roam’s machine API. For the Pi coding agent CLI, use [superfly/pi-sprites](https://github.com/superfly/pi-sprites) instead.
 
@@ -14,7 +14,7 @@ This plugin uses Roam’s machine API. For the Pi coding agent CLI, use [superfl
 
 You need a running Pi Roam server, owner access, and a [Sprites](https://sprites.dev/) account. This alpha supports Linux x86-64 Sprites. You don’t need the Sprite CLI or a separate `pi-env` installation.
 
-Run this on the Roam host. The repository is internal, so Git on that host needs authenticated read access.
+Run this on the Roam host. If the repository is internal, Git on that host needs authenticated read access.
 
 ```sh
 pi-roam plugin install https://github.com/superfly/pi-roam-sprites.git

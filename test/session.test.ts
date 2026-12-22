@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { copyFile, glob, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
 import { makeThing, Things } from "@earendil-works/pi-roam/v1/server";
@@ -14,8 +17,14 @@ import {
 } from "@earendil-works/pi-roam/v1/testing";
 import { Checkpoints, Credentials, Draft, Sprite, Channel } from "../contract.ts";
 
-test("a session resolves the Sprite's worker environment", async () => {
-	const root = new URL("../", import.meta.url).pathname;
+test("a session resolves the Sprite's worker environment", async (t) => {
+	// Roam rejects nested plugins. Keep the test plugin separate from the SDK's built-ins in node_modules.
+	const root = await mkdtemp(join(tmpdir(), "roam-sprites-"));
+	t.after(() => rm(root, { recursive: true, force: true }));
+	const source = new URL("../", import.meta.url);
+	for await (const file of glob(["*.ts", "*.tsx", "plugin.json", "package.json"], { cwd: source })) {
+		await copyFile(new URL(file, source), join(root, file));
+	}
 	const server = await testServer({ plugins: [root, TEST_MODEL_PROVIDER] }, ctx);
 	try {
 		const user = await owner(server, ctx);

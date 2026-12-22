@@ -1,48 +1,78 @@
 # Fly Sprite for Pi Roam
 
-Private alpha 0.6.0 for Pi Roam build 202612211633 (1.10.0) and Linux x86-64 Sprites. Use a trusted Pi host and a dedicated Sprite. Don't reuse the 0.1 instance or its grants.
+Run a [Pi Roam](https://earendil.com/posts/pi-roam/) session on a persistent [Fly.io Sprite](https://docs.fly.io/sprites/). Choose **Fly Sprite** as the machine for your project, and Roam reads files, runs commands and opens terminals there. Your Roam server stays where it is.
 
-From the unpacked plugin directory, start a fresh Pi. No Sprite CLI or manual guest setup is required. To upgrade from 0.2–0.5, replace the plugin in the existing instance and restart Pi instead.
+For example, save a checkpoint before a dependency upgrade. Fork it to try a different approach in another session while the original Sprite keeps running.
+
+![Roam lists the original Sprite and its fork as separate machines, alongside the checkpoint controls.](docs/fork.png)
+
+**Alpha · [Changelog](CHANGELOG.md) · [MIT license](LICENSE)**
+
+This plugin uses Roam’s machine API. For the Pi coding agent CLI, use [superfly/pi-sprites](https://github.com/superfly/pi-sprites) instead.
+
+## Install from source
+
+You need a running Pi Roam server, owner access, and a [Sprites](https://sprites.dev/) account. This alpha supports Linux x86-64 Sprites. You don’t need the Sprite CLI or a separate `pi-env` installation.
+
+On the Roam host, clone this repository or unpack the source archive. Run these commands from that directory:
 
 ```sh
 pi-roam plugin check .
-instance=$(mktemp -d)
-mkdir "$instance/plugins"
-ln -s "$PWD" "$instance/plugins/roam-sprites"
-env -u SPRITE_TOKEN -u SPRITES_TOKEN pi-roam server --dir "$instance"
+pi-roam plugin install "$PWD"
+pi-roam plugin list
 ```
 
-Run the server under a separate account with no saved Fly or Sprite credentials. In a trusted browser on localhost or HTTPS, open **Settings → New here → Machines → Fly Sprite** as a Pi owner.
+Review the installation prompt and confirm that `fly.sprites` appears in the list. If you run a named Pi, add `--pi <name>` to `install` and `list`. Keep the folder in place: Roam loads the plugin from it. To update, replace the source in that folder, review pending changes in **Plugins**, then choose **Apply**.
 
-- **Attach existing**: enter the name and a short-lived Sprites token restricted to read and exec on this guest. Choose **Verify connection**.
-- **Create new**: enter an unused name and a short-lived token with create, read and exec permissions. Limit it to the intended name prefix and one creation. **Create Sprite** immediately starts a billable guest with the default image and private URL. If setup fails or you close the form, check Sprites before retrying. Attach the existing guest or delete it in Sprites.
+## Run your first session
 
-Check the returned ID and click **Make** within two minutes to add the verified machine to Pi. If the verification expires, choose **Attach existing**.
+1. Open Roam over HTTPS or localhost. As a Pi owner, select **Settings → New here → Machines → Fly Sprite**.
+2. Choose **Attach existing**, enter a Sprite name and a short-lived [API token](#token-permissions), then select **Verify connection**. To start fresh, choose **Create new**, enter an unused name and a token, then select **Create Sprite**.
+3. Check the Sprite ID and select **Make** within two minutes. If verification expires, use **Attach existing** to verify again.
+4. Start a session, select **Choose a folder**, and pick a folder on the Sprite. Ask the agent to run `hostname` and `pwd` to confirm the machine and working directory.
 
-On verification and each connection, Pi checks the SHA-256 of the cached daemon in `~/.cache/pi-roam` on the guest. It uploads its bundled Linux x64 pi-env over exec only if needed. It leaves existing installations outside this cache alone.
+Roam checks the cached `pi-env` helper on each connection and uploads its own copy to `~/.cache/pi-roam` on the Sprite if the file is missing or its checksum differs.
 
-The Pi server receives the input token and asks Sprites to narrow it to read and exec for one UUID. It saves only the resulting grant in Roam Secrets. Removal does not destroy the guest or revoke the original token. Protect the host and its backups.
+> **Billing:** Creating or forking starts a separate billable Sprite. An open connection can keep it awake. If a request times out, check the Sprites dashboard and Roam’s machine list before retrying. To delete a Sprite, use the dashboard. Closing the dialog or removing the machine from Roam leaves the Sprite intact.
 
-To renew before or after expiry, open the machine in Settings, enter a new token for the same Sprite with a later expiry and choose **Renew access**. Only an owner can renew. Pi verifies the UUID and connection before replacing the saved grant. New connections use the replacement. Existing connections can close at their original deadline. Each grant lasts at most seven days and cannot renew itself.
+## Manage checkpoints
 
-Review Roam's Use and Work permissions before sharing. Either can give full shell access, including files, network and any credentials on the guest. Revoking Work blocks further worker access, not processes already started. In a new session choose the Sprite under **Choose a folder**. An open connection may keep it awake.
+Open **Settings → Machines** and select the Sprite. With active access, owners see the newest checkpoint first.
 
-## Checkpoints
+| Action | Effect |
+| --- | --- |
+| **New checkpoint** | Save files and service definitions. Running processes and memory are excluded. |
+| **Fork** | Create a new Sprite from a checkpoint and add it to this workspace. The original stays unchanged. Review copied secrets and services that could run twice. The copy inherits the current configuration, labels and network policy. |
+| **Restore** | Restart the original Sprite for everyone and discard file and service changes since the checkpoint. Save any work you need first, then type the Sprite name to confirm. Reopen disconnected terminals afterward. Roam’s session history stays intact. |
 
-Open the machine in Settings as a Pi owner. With an active machine grant, Pi lists the Sprite’s checkpoints newest first. **New checkpoint** captures files and services, excluding memory. Supply a token with read and checkpoint permissions. Pi narrows it to this Sprite for up to five minutes and does not save it.
+## Token permissions
 
-**Fork** creates a separate billable Sprite and adds it to this workspace without changing the original. Check the snapshot for secrets and services that should not run twice. The copy inherits current configuration, labels and network policy. Use a token with read and fork on the source, create permission, and read and exec on the destination. Pi saves only the new Sprite’s scoped read and exec grant. If completion is unclear, check Sprites and Machines before retrying. Verify the copy’s identity before attaching it manually. Removing a machine from Roam does not delete the Sprite.
+Use the narrowest short-lived Sprites API token that covers the operation. Enter it in machine settings, never in a chat or the project’s files.
 
-**Restore** restarts the Sprite for everyone and discards all file and service changes since the selected checkpoint. Stop active work and save a new checkpoint first if needed. Type the Sprite name and supply a token with read, restore, services and automations permissions for this operation only. Reopen disconnected terminals afterward. If the result is uncertain, inspect the Sprite before retrying. Roam’s own session history is separate from the Sprite filesystem.
+| Operation | Required permissions |
+| --- | --- |
+| Attach or renew | `read`, `exec` on the Sprite |
+| Create | `create`, plus `read`, `exec` on the new Sprite. Restrict the name prefix and creation count when possible. |
+| Save a checkpoint | `read`, `checkpoint` on the Sprite |
+| Fork | `read`, `fork` on the source, `create`, and `read`, `exec` on the copy |
+| Restore | `read`, `restore`, `services`, `automations` on the Sprite |
 
-## Live checks
+The server asks Sprites for a narrower token and stores only `read` and `exec` access for one Sprite UUID in Roam Secrets. The grant expires within seven days, or sooner if the original token expires first. Workers receive a connection to the Sprite without the token. Roam does not save the supplied token or checkpoint management permissions.
 
-Use a disposable guest. Set ROAM_SPRITE and a short-lived SPRITE_TOKEN scoped to that guest with at least five minutes remaining in the test shell only. Use the installed alpha's dependencies, not npm latest. In a fresh directory with no parent node_modules:
+To **renew access**, open the machine’s settings, enter a token for the same Sprite with a later expiry and select **Renew access**. Only new connections use the replacement. Recreating a Sprite with the same name gives it a different UUID, so attach it as a new machine.
+
+**Treat machine access as shell access.** People with **Use** and agents with **Work** can access files, network services and credentials on the Sprite. Use a dedicated Sprite and a trusted Roam host with no ambient Fly credentials. Revoking **Work** blocks further worker access but does not undo commands already run. Removing a machine does not revoke the original token.
+
+## Development
+
+Use Node.js 26.15.1 or newer and npm. The plugin runs from TypeScript source. CI uses the published Roam 1.11.0 SDK. The plugin also works with the Roam 1.10.0 alpha build `202612211633`.
 
 ```sh
-build=${XDG_DATA_HOME:-$HOME/.local/share}/pi/install/current
-ln -s "$build/node_modules" ../node_modules
-PATH="$build/node/bin:$PATH" npm run test:live
+npm ci --ignore-scripts
+npm run check
+npm test
 ```
 
-The tests exercise real shell and file operations, reconnect, session isolation and permission revocation. No model API key is required. Destroy the disposable guest afterward.
+`npm run check` runs TypeScript and Roam’s plugin checker. `npm test` runs offline tests for creation, checkpoint identity, cancellation, output flow control and shutdown. [CI](.github/workflows/ci.yml) also checks that the package, lockfile, plugin manifest and changelog agree on the version. It needs no credentials.
+
+For a live test, set `ROAM_SPRITE` to a disposable Sprite’s name and `SPRITE_TOKEN` to a token with `read` and `exec` on that Sprite and at least five minutes remaining. Set these in the test shell only, then run `npm run test:live`. The suite runs commands, writes files and checks reconnects, renewal and permission revocation. It needs no model API key. Destroy the test Sprite afterward.

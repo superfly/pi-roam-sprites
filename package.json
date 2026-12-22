@@ -1,0 +1,18 @@
+{
+	"name": "roam-sprites",
+	"private": true,
+	"version": "0.6.0",
+	"type": "module",
+	"exports": {
+		"./contract": "./contract.ts"
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-roam": "^1.10.0"
+	},
+	"devDependencies": {
+		"@earendil-works/pi-roam": "1.10.0"
+	},
+	"scripts": {
+		"test:live": "node --test --test-timeout=60000 test/*.test.ts"
+	}
+}

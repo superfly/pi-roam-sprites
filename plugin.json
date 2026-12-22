@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "fly.sprites",
+	"version": "0.6.0",
+	"requires": ["pi.secrets"],
+	"title": "Fly Sprite for Pi Roam",
+	"description": "Run Roam tools on a Sprite"
+}

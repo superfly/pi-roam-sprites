@@ -10,11 +10,21 @@ For example, save a checkpoint before a dependency upgrade. Fork it to try a dif
 
 This plugin uses Roam’s machine API. For the Pi coding agent CLI, use [superfly/pi-sprites](https://github.com/superfly/pi-sprites) instead.
 
-## Install from source
+## Install from GitHub
 
 You need a running Pi Roam server, owner access, and a [Sprites](https://sprites.dev/) account. This alpha supports Linux x86-64 Sprites. You don’t need the Sprite CLI or a separate `pi-env` installation.
 
-On the Roam host, clone this repository or unpack the source archive. Run these commands from that directory:
+Run this on the Roam host. The repository is internal, so Git on that host needs authenticated read access.
+
+```sh
+pi-roam plugin install https://github.com/superfly/pi-roam-sprites.git
+```
+
+Review the installation prompt, then run `pi-roam plugin list` to confirm that `fly.sprites` is on. For a named Pi, add `--pi <name>` to both commands.
+
+### Install from a local folder instead
+
+From a local checkout or unpacked source archive, run:
 
 ```sh
 pi-roam plugin check .
@@ -22,7 +32,7 @@ pi-roam plugin install "$PWD"
 pi-roam plugin list
 ```
 
-Review the installation prompt and confirm that `fly.sprites` appears in the list. If you run a named Pi, add `--pi <name>` to `install` and `list`. Keep the folder in place: Roam loads the plugin from it. To update, replace the source in that folder, review pending changes in **Plugins**, then choose **Apply**.
+Keep the folder in place: Roam loads the plugin from it. To update, replace the source in that folder, review pending changes in **Plugins**, then choose **Apply**.
 
 ## Run your first session
 
